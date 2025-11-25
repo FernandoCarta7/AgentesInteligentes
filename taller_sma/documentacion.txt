@@ -1,0 +1,78 @@
+Documentación de `scripts/script.js`
+
+Resumen
+- Archivo: `taller_sma/scripts/script.js`
+- Propósito: Implementa la lógica de una simulación SMA (Sistema Multi-Agente) donde agentes realizan tareas con prioridades, habilidades y fatiga. Gestiona el ciclo de simulación, la asignación de tareas, el progreso de las mismas y la interfaz de usuario.
+
+Estructura general
+1. Variables globales
+   - `agents`: array con los agentes en simulación.
+   - `tasks`: array con las tareas disponibles.
+   - `simulationInterval`, `simulationSpeed`: control de tiempo de la simulación.
+2. Constantes
+   - `AGENT_STATUS`: { FREE, BUSY, RESTING }
+   - `TASK_STATUS`: { PENDING, IN_PROGRESS, COMPLETED }
+3. DOM
+   - Referencias a elementos HTML (contenedores de agentes, listas de tareas, botones, controles de velocidad, logs).
+4. Carga inicial
+   - Se realiza un `fetch('../data/data.json')` para obtener `initialData` que contiene `initialAgents`, `initialTasks`, `possibleAgentNames`, 
+      `possibleSkills`, `possibleTaskNames`, etc.
+5. Inicialización y reseteo
+   - `initSimulation()`: clona `initialData` a `agents` y `tasks`, resetea estados, limpia logs y actualiza UI.
+   - `resetSimulation()`: detiene intervalo, actualiza botones y llama `initSimulation()`.
+6. Renderizado UI
+   - `renderAgents()`: crea tarjetas para cada agente. Añade la clase `resting` a la tarjeta si el agente está en `RESTING` para permitir indicación visual.
+   - `renderTasks()`: muestra tareas en listas `PENDING`, `IN_PROGRESS`, `COMPLETED`. El progreso mostrado y la barra se calculan como porcentaje:
+                      `percent = (progress / totalWork) * 100`.
+7. Lógica de agentes (`agentCycle()`)
+   - Se ejecuta cada tick (por `setInterval`) y procesa cada agente:
+     a) Si `RESTING`: decrementa `restCycles` y, si llega a 0, vuelve a `FREE` y registra en logs.
+     b) Si `FREE`: busca tarea a tomar con la nueva "Política de Priorización Mejorada":
+        - Prioriza primero tareas `IN_PROGRESS` (retomar/terminar) que el agente pueda realizar (su habilidad coincide).
+        - Luego considera tareas `PENDING` que el agente pueda realizar.
+        - Ordenamiento y heurística:
+            * Se respeta `priority` (High > Medium > Low).
+            * Para `IN_PROGRESS` asignables, se priorizan las más cercanas a completarse.
+            * Si el agente es `Fullstack`, intenta priorizar tareas pendientes que parezcan exclusivas para Fullstack (es decir, tareas que ningún otro agente tiene habilidad para resolver). Si existen, toma la de mayor prioridad/menor `totalWork`.
+            * En caso general, entre igual prioridad se escoge la tarea con menor `totalWork`.
+     c) Si `BUSY`: incrementa `currentTask.progress` por `agent.speed`. Si alcanza `totalWork`, marca `COMPLETED`, actualiza `agent.tasksCompleted` y, si alcanza el umbral, pone al agente en `RESTING`.
+   - Parámetros de fatiga (valores en el código):
+     * `FATIGUE_THRESHOLD = 3` tareas antes de descansar.
+     * `REST_CYCLES = 5` ciclos de simulación de descanso.
+8. Añadir agentes y tareas dinámicamente
+   - `addRandomAgent()`: construye un agente con `id`, `name`, `skill`, `speed` y lo añade.
+   - `addRandomTask()`: construye una tarea con `id`, `skillRequired`, `totalWork`, `priority`.
+9. Control de la simulación
+   - `startSimulation()`, `pauseSimulation()`, `updateSimulationSpeed()` controlan `setInterval` y botones.
+10. Logs
+   - `logAction(actor, message)`: añade entradas en `simulationLogs` (con timestamp) y limita la cantidad máxima a 50.
+
+Puntos importantes y notas de diseño
+- Progreso vs porcentaje: internamente `task.progress` almacena unidades de trabajo; `task.totalWork` es el trabajo total. 
+      La vista usa el porcentaje calculado a partir de ambos para mostrar la barra y el texto.
+
+- Afinidad Fullstack: un agente con skill `Fullstack` puede realizar cualquier tarea; sin embargo, el código intenta dar prioridad a 
+   tareas que sólo Fullstack podría hacer (es decir, tareas cuya `skillRequired` no aparece en ningún otro agente). 
+   Si hay varios Fullstack, no se distingue entre ellos; podrías mejorar esto añadiendo reglas de reparto o prioridades adicionales.
+
+- Retomar tareas `IN_PROGRESS`: el sistema intento terminar tareas abandonadas primero, lo que mejora eficiencia y evita 'fragmentación' de progreso.
+
+- Fatiga/Descanso: este comportamiento modela recursos limitados. Mientras un agente está en `RESTING`, su tarjeta recibirá la clase `resting` 
+(agrega CSS para visibilidad).
+
+Recomendaciones de ajustes
+- Cambiar umbrales: modifica `FATIGUE_THRESHOLD` y `REST_CYCLES` dentro de `agentCycle()` según necesidades de la simulación.
+- Visualización de descanso: añadir en `taller_sma/styles/styles.css` reglas para `.agent-card.resting` 
+   (ej. fondo pálido, borde naranja, icono) para que se destaque fácilmente.
+
+- Afinidad múltiple: actualmente `agent.skill` puede ser array o string; si deseas soportar agentes con múltiples skills de forma nativa, 
+   asegúrate de inicializar `skill` consistentemente como array y ajustar la comprobación `skillMatches` para reflejar prioridades entre skills.
+- Balanceo de Fullstack: si hay varios Fullstack, puede convenir implementar una preferencia por el agente más libre 
+(p. ej. menor `tasksCompleted` reciente, mayor `speed`) para evitar que un Fullstack monopolice tareas.
+
+Changelog (resumen de las modificaciones realizadas)
+- Implementada la política de priorización mejorada (IN_PROGRESS primero, Fullstack affinity).
+- Añadida lógica de fatiga/descanso (umbral predeterminado 3 tareas, 5 ciclos de descanso).
+- Corregido el cálculo y renderizado del progreso (porcentaje calculado desde `progress`/`totalWork`).
+- Añadida clase `resting` a la tarjeta del agente para indicar visualmente el descanso.
+- Limpieza de errores y comentarios que rompían la sintaxis en versiones anteriores del archivo.
